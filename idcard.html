@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Kaspi.kz - Удостоверение личности</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+        
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            position: fixed;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .app-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            max-width: 428px;
+            max-height: 926px;
+            background: white;
+            overflow: hidden;
+            margin: auto;
+        }
+        
+        .screen-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+        
+        .back-btn {
+            position: absolute;
+            top: 4%;
+            left: 4%;
+            width: 10.7%;
+            height: 6%;
+            cursor: pointer;
+            background: transparent;
+            z-index: 10;
+        }
+        
+        .back-btn:active {
+            background: rgba(0, 100, 255, 0.1);
+            border-radius: 50%;
+        }
+        
+        .photo-container {
+            position: absolute;
+            top: 14.4%;
+            left: 2.4%;
+            width: 90.1%;
+            height: 70.8%;
+            z-index: 2;
+            overflow: hidden;
+            background: transparent;
+        }
+        
+        .photo-placeholder {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.9);
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .uploaded-photo {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform-origin: center center;
+            transition: transform 0.1s;
+            touch-action: none;
+        }
+        
+        .zoom-indicator {
+            position: absolute;
+            top: 3%;
+            right: 3%;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 1% 2%;
+            border-radius: 20px;
+            font-size: 3vmin;
+            z-index: 10;
+            display: none;
+        }
+        
+        .file-input {
+            display: none;
+        }
+        
+        @supports (padding: max(0px)) {
+            .app-container {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+        }
+        
+        @media (orientation: landscape) {
+            .app-container {
+                width: 100vh;
+                height: 100vw;
+                transform: rotate(90deg);
+                transform-origin: center center;
+                margin: 0;
+            }
+            
+            body {
+                width: 100vh;
+                height: 100vw;
+                transform: rotate(-90deg);
+                transform-origin: center center;
+            }
+        }
+        
+        @media (min-width: 768px) and (min-height: 1024px) {
+            .app-container {
+                border-radius: 40px;
+                box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <a href="index.html" class="back-btn" title="На главную"></a>
+        <img src="idcard.jpg" alt="Удостоверение личности" class="screen-img">
+        
+        <div class="photo-container" id="photoContainer">
+            <div class="photo-placeholder" id="photoPlaceholder">
+                <div style="text-align: center; color: #666; padding: 10px;">
+                    <div style="font-size: 40px; margin-bottom: 5px;">📷</div>
+                    <div>Коснитесь для загрузки удостоверения</div>
+                </div>
+            </div>
+            <img class="uploaded-photo" id="uploadedPhoto">
+        </div>
+        
+        <div class="zoom-indicator" id="zoomIndicator">
+            Увеличение: 1.0x
+        </div>
+        
+        <input type="file" id="fileInput" class="file-input" accept="image/*">
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'idCardPhoto';
+        const SCALE_KEY = 'idCardScale';
+        const POSITION_KEY = 'idCardPosition';
+        
+        const photoContainer = document.getElementById('photoContainer');
+        const photoPlaceholder = document.getElementById('photoPlaceholder');
+        const uploadedPhoto = document.getElementById('uploadedPhoto');
+        const fileInput = document.getElementById('fileInput');
+        const zoomIndicator = document.getElementById('zoomIndicator');
+        
+        let scale = 1;
+        let minScale = 1;
+        let maxScale = 3;
+        let positionY = 0;
+        let isDragging = false;
+        let startY = 0;
+        let startPositionY = 0;
+        let isPinching = false;
+        let lastDistance = 0;
+        
+        window.addEventListener('load', function() {
+            const savedPhoto = localStorage.getItem(STORAGE_KEY);
+            const savedScale = localStorage.getItem(SCALE_KEY);
+            const savedPosition = localStorage.getItem(POSITION_KEY);
+            
+            if (savedPhoto) {
+                uploadedPhoto.src = savedPhoto;
+                photoPlaceholder.style.display = 'none';
+                zoomIndicator.style.display = 'block';
+                
+                if (savedScale) {
+                    scale = parseFloat(savedScale);
+                    minScale = 1;
+                }
+                
+                if (savedPosition) {
+                    positionY = parseFloat(savedPosition);
+                }
+                
+                updatePhotoTransform();
+                updateZoomIndicator();
+            } else {
+                uploadedPhoto.style.display = 'none';
+                photoPlaceholder.style.display = 'flex';
+                zoomIndicator.style.display = 'none';
+            }
+        });
+        
+        photoPlaceholder.addEventListener('click', () => fileInput.click());
+        
+        fileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    localStorage.setItem(STORAGE_KEY, e.target.result);
+                    localStorage.setItem(SCALE_KEY, '1');
+                    localStorage.setItem(POSITION_KEY, '0');
+                    
+                    uploadedPhoto.src = e.target.result;
+                    uploadedPhoto.style.display = 'block';
+                    photoPlaceholder.style.display = 'none';
+                    zoomIndicator.style.display = 'block';
+                    
+                    scale = 1;
+                    positionY = 0;
+                    minScale = 1;
+                    
+                    updatePhotoTransform();
+                    updateZoomIndicator();
+                }
+                reader.readAsDataURL(file);
+            }
+        });
+        
+        function updatePhotoTransform() {
+            uploadedPhoto.style.transform = `translateY(${positionY}px) scale(${scale})`;
+            localStorage.setItem(SCALE_KEY, scale.toString());
+            localStorage.setItem(POSITION_KEY, positionY.toString());
+        }
+        
+        function updateZoomIndicator() {
+            zoomIndicator.textContent = `Увеличение: ${scale.toFixed(1)}x`;
+        }
+        
+        function checkVerticalBounds() {
+            const containerRect = photoContainer.getBoundingClientRect();
+            const scaledHeight = containerRect.height * scale;
+            const maxY = Math.max(0, (scaledHeight - containerRect.height) / 2);
+            positionY = Math.max(-maxY, Math.min(maxY, positionY));
+            updatePhotoTransform();
+        }
+        
+        uploadedPhoto.addEventListener('mousedown', startDrag);
+        uploadedPhoto.addEventListener('touchstart', startDragTouch, { passive: false });
+        
+        function startDrag(e) {
+            if (uploadedPhoto.style.display === 'none' || scale <= 1) return;
+            e.preventDefault();
+            isDragging = true;
+            startY = e.clientY;
+            startPositionY = positionY;
+            uploadedPhoto.style.cursor = 'grabbing';
+            document.addEventListener('mousemove', drag);
+            document.addEventListener('mouseup', stopDrag);
+        }
+        
+        function startDragTouch(e) {
+            if (uploadedPhoto.style.display === 'none') return;
+            e.preventDefault();
+            if (e.touches.length === 2) {
+                startPinch(e);
+                return;
+            }
+            if (e.touches.length === 1 && scale > 1) {
+                isDragging = true;
+                const touch = e.touches[0];
+                startY = touch.clientY;
+                startPositionY = positionY;
+                document.addEventListener('touchmove', dragTouch, { passive: false });
+                document.addEventListener('touchend', stopDrag);
+            }
+        }
+        
+        function drag(e) {
+            if (!isDragging) return;
+            e.preventDefault();
+            const deltaY = e.clientY - startY;
+            positionY = startPositionY + deltaY;
+            checkVerticalBounds();
+        }
+        
+        function dragTouch(e) {
+            if (!isDragging || isPinching) return;
+            e.preventDefault();
+            if (e.touches.length === 2) {
+                stopDrag();
+                startPinch(e);
+                return;
+            }
+            if (e.touches.length === 1 && scale > 1) {
+                const touch = e.touches[0];
+                const deltaY = touch.clientY - startY;
+                positionY = startPositionY + deltaY;
+                checkVerticalBounds();
+            }
+        }
+        
+        function stopDrag() {
+            isDragging = false;
+            document.removeEventListener('mousemove', drag);
+            document.removeEventListener('touchmove', dragTouch);
+            document.removeEventListener('mouseup', stopDrag);
+            document.removeEventListener('touchend', stopDrag);
+            if (uploadedPhoto.style.display !== 'none') {
+                uploadedPhoto.style.cursor = 'grab';
+            }
+        }
+        
+        function startPinch(e) {
+            if (uploadedPhoto.style.display === 'none') return;
+            if (e.touches.length !== 2) return;
+            e.preventDefault();
+            isPinching = true;
+            const touch1 = e.touches[0];
+            const touch2 = e.touches[1];
+            lastDistance = Math.hypot(touch1.clientX - touch2.clientX, touch1.clientY - touch2.clientY);
+            document.addEventListener('touchmove', handlePinch, { passive: false });
+            document.addEventListener('touchend', stopPinch);
+        }
+        
+        function handlePinch(e) {
+            if (!isPinching || e.touches.length !== 2) return;
+            e.preventDefault();
+            const touch1 = e.touches[0];
+            const touch2 = e.touches[1];
+            const currentDistance = Math.hypot(touch1.clientX - touch2.clientX, touch1.clientY - touch2.clientY);
+            if (lastDistance > 0) {
+                const delta = currentDistance - lastDistance;
+                const scaleChange = 1 + (delta * 0.01);
+                const oldScale = scale;
+                const newScale = scale * scaleChange;
+                scale = Math.max(minScale, Math.min(maxScale, newScale));
+                if (oldScale !== scale) {
+                    positionY = positionY * (scale / oldScale);
+                    checkVerticalBounds();
+                }
+                updatePhotoTransform();
+                updateZoomIndicator();
+            }
+            lastDistance = currentDistance;
+        }
+        
+        function stopPinch(e) {
+            isPinching = false;
+            lastDistance = 0;
+            document.removeEventListener('touchmove', handlePinch);
+            document.removeEventListener('touchend', stopPinch);
+            if (e.touches && e.touches.length === 1 && scale > 1) {
+                startDragTouch(e);
+            }
+        }
+        
+        uploadedPhoto.addEventListener('mouseenter', function() {
+            if (scale > 1) {
+                uploadedPhoto.style.cursor = 'grab';
+            } else {
+                uploadedPhoto.style.cursor = 'default';
+            }
+        });
+        
+        document.addEventListener('touchmove', function(e) {
+            if (isPinching || isDragging) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+        
+        updatePhotoTransform();
+        updateZoomIndicator();
+    </script>
+</body>
+</html>
